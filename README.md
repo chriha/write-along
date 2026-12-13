@@ -61,14 +61,30 @@ node -e 'const k="wa-letters",d=JSON.stringify({m:"EMAIL",s:"STREET",c:"POSTCODE
 | `js/i18n.js` | All interface text in English and German, plus German word lists, sticker words and treasure names. Missing keys fall back to English |
 | `js/glyphs.js` | Stroke paths for every letter and number, in drawing order, plus the German bonus letters |
 | `js/rewards.js` | Unlockables: stickers, items, what unlocks them, buddy dress-up art, sticker scene pictures |
-| `js/app.js` | Drawing pad, stroke animation, rating, challenges, settings and the progress link |
+| `js/rating.js` | Star rating and the checklist of what 3 stars need (see How rating works) |
+| `js/app.js` | Drawing pad, stroke animation, challenges, settings and the progress link |
+| `tests/` | Rating simulator: `node tests/rating-sim.js` |
 | `css/fonts.css`, `fonts/` | Self-hosted fonts (SIL Open Font License) |
 | `js/vendor/qrcode.min.js` | QR code library (MIT) |
 | `manifest.webmanifest`, `icons/` | Home-screen app icon and metadata |
 
 ## How rating works
 
-Each letter is sampled along its strokes. A letter earns stars only when the ink both **covers** the letter's path and **stays on** it, so scribbles don't score. Normal and strict also need every line to start at its green number, with the right number of lines. Copied letters (when the child isn't tracing) are compared by shape, not by exact position.
+The rating lives in `js/rating.js`, with no access to the page, so the simulator in `tests/` runs the very same code. Each letter is sampled along its strokes, and every bit of ink is compared with the letter's centre line. Points well inside the tolerance count fully and points well outside count nothing, with a sliding share in between, so a few pixels more or less never turn 3 stars into 1.
+
+| Rule (shown beside the board) | Gentle (ages 3–5) | Normal (ages 5–7) | Strict (ages 7+) |
+| --- | --- | --- | --- |
+| **Cover**: the ink goes over the whole letter | ✓ | ✓ | ✓ |
+| **Stay**: the ink stays on the letter, no scribbling | within 9 units of the line | within 6 | within 5, the edge of the grey letter |
+| **Lines**: exactly the letter's number of lines | ✓ | ✓ | ✓ |
+| **Start**: each line starts at its dot, in number order | | ✓ | ✓ |
+| **Way**: each line goes the way of its arrow | | ✓ | ✓ |
+
+3 stars need every rule of the level. 2 and 1 stars need only enough cover and stay, at lower bars (`RATING` in `js/rating.js`). The list beside the board (and under a challenge page) shows the rules of the chosen level as icons. After a check each one gets a tick, an orange "almost" (good enough for 2 stars) or a cross, and the first one to work on wiggles. Tapping a rule says it out loud. On a challenge page a rule is ticked when every letter on the page did it. Copied letters (when the child isn't tracing) are compared by shape, not by exact position.
+
+**Fair on every device and size.** A fingertip hides the line and lands beside where the child aims, and a mouse is hard to steer. That wobble is a few screen pixels whatever the letter's size, so on a small letter it is many letter units. Each device adds a margin in CSS pixels (`SLACK`: pencil 1.2, mouse 2, finger 5.5), turned into letter units with the letter's size on screen. It is combined with the level's tolerance like the sides of a right-angled triangle, because the device and the hand wobble independently. A pen that lifts for a moment in the middle of a line and lands again where it left off still counts as one line.
+
+**Testing.** `node tests/rating-sim.js` (or `--quick`) writes every character with a simulated pencil, finger and mouse at every size the app uses (the Practise board on a phone and an iPad at Normal, Big and Giant, and challenge pages at each size). It writes from neat to messy, and with typical mistakes: wrong order, lines drawn backwards, an extra or a missing line, a lifted pen, scribbling and a different character. It fails when a level gives the wrong stars, when the device or size changes the stars too much, or when the checklist disagrees with the stars. Run it after changing `js/rating.js` or `js/glyphs.js`.
 
 ## Unlockables
 

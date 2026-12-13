@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="css/fonts.css?v=1">
-<link rel="stylesheet" href="css/app.css?v=19">
+<link rel="stylesheet" href="css/app.css?v=20">
 </head>
 <body data-view="home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -29,6 +29,11 @@
  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4.5 10H14a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-erase" viewBox="0 0 24 24"><path d="m14.5 4 6 6-9.5 9.5H6L3 16.5a2 2 0 0 1 0-2.8z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m9 9.5 6 6M11 19.5h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+ <symbol id="r-cover" viewBox="0 0 24 24"><path d="M5 20 12 4l7 16" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 20 12 4l7 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="r-stay" viewBox="0 0 24 24"><path d="M3 17C8 5 16 19 21 7" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="8" stroke-linecap="round"/><path d="M3 17C8 5 16 19 21 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+ <symbol id="r-lines" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+ <symbol id="r-start" viewBox="0 0 24 24"><path d="M12 12h8" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/><circle cx="8" cy="12" r="6" fill="var(--go)"/><path d="M7 9.6 8.6 8.6V15.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="r-way" viewBox="0 0 24 24"><path d="M5 18C4 9 11 4 18 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="m14.5 3.6 4.6 3.7-4.4 3.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5-4.9-4.6 6.6-.8z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 5.5V5a1.5 1.5 0 0 0-1.5-1.5h-9A1.5 1.5 0 0 0 4 5v9a1.5 1.5 0 0 0 1.5 1.5H6" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
@@ -181,12 +186,15 @@
 
 <main class="view kids" id="v-kids" hidden>
  <section class="stage">
+  <div class="boardRow">
   <div class="board" id="board">
    <svg viewBox="-12.5 0 125 125" aria-hidden="true">
     <line class="gl" x1="-13" x2="113" y1="10" y2="10"/><line class="gl mid" x1="-13" x2="113" y1="50" y2="50"/><line class="gl base" x1="-13" x2="113" y1="90" y2="90"/><line class="gl desc" x1="-13" x2="113" y1="115" y2="115"/>
     <g id="ghost"></g><g id="ghostLine"></g><g id="anim"></g><g id="marks"></g><g id="miss"></g>
    </svg>
    <canvas id="ink" aria-label="Writing area" data-ta="writingArea"></canvas>
+  </div>
+  <div class="rules" id="rules" role="group" aria-label="What 3 stars need" data-ta="rulesAria"></div>
   </div>
   <div class="bar">
    <button class="btn main" id="play" aria-label="Show me" data-ta="showMe"><svg class="ic"><use href="#i-play"/></svg><span class="lbl" data-t="showMe">Show me</span></button>
@@ -243,6 +251,7 @@
   </div>
   <div class="dots" id="pgDots" aria-hidden="true"></div>
   <div class="page" id="page"><svg id="pageSvg" aria-hidden="true"></svg><canvas id="ink3" aria-label="Exercise book page" data-ta="bookPage"></canvas></div>
+  <div class="rules wide" id="bkRules" role="group" aria-label="What 3 stars need" data-ta="rulesAria"></div>
   <p class="bkfb lbl" id="bkFb" aria-live="polite"></p>
  </section>
 </main>
@@ -428,7 +437,7 @@
   <div class="opt" data-set="labels"><button data-v="icons" data-t="picsOnly">Pictures only</button><button data-v="text" data-t="picsWords">Pictures and words</button></div>
   <h3 data-t="starRating">Star rating</h3>
   <div class="opt" data-set="rating"><button data-v="gentle"><span data-t="gentle">Gentle</span><small data-t="ages35">ages 3–5</small></button><button data-v="normal"><span data-t="normal">Normal</span><small data-t="ages57">ages 5–7</small></button><button data-v="strict"><span data-t="strict">Strict</span><small data-t="ages7">ages 7+</small></button></div>
-  <p class="sum small0" data-t="ratingSum">Gentle gives stars for rough letters. Strict wants the pencil inside the grey letter and every line in the right order.</p>
+  <p class="sum small0" data-t="ratingSum">Gentle gives stars for rough letters, and lines may start anywhere. Normal also wants each line to start at its dot and go the way of the arrows. Strict wants all that with the pencil inside the grey letter. 3 stars always need the right number of lines. The list beside the board shows what 3 stars need.</p>
   <h3 data-t="checking">Checking</h3>
   <div class="opt" data-set="auto"><button data-v="on" data-t="autoOn">Check by itself when the letter is done</button><button data-v="off" data-t="autoOff">Only with the star button</button></div>
   <h3 data-t="sound">Sound</h3>
@@ -536,9 +545,10 @@
 <div class="upd" id="upd" role="status" hidden><svg class="ic" aria-hidden="true"><use href="#i-gift"/></svg><span data-t="updNew">A new version of Write Along is ready.</span><button class="btn main" id="updGo" data-t="updGo">Reload</button><button class="btn x" id="updX" aria-label="Later" data-ta="updLater"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
 
 <script src="js/glyphs.js?v=4" defer></script>
-<script src="js/i18n.js?v=13" defer></script>
+<script src="js/i18n.js?v=14" defer></script>
 <script src="js/rewards.js?v=3" defer></script>
 <script src="js/vendor/qrcode.min.js?v=1" defer></script>
-<script src="js/app.js?v=22" defer></script>
+<script src="js/rating.js?v=1" defer></script>
+<script src="js/app.js?v=23" defer></script>
 </body>
 </html>

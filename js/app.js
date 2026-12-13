@@ -209,7 +209,7 @@ function pad(cv,box,lw,onStart,onEnd,inkFx,trails){
   if(penSeen&&e.pointerType==='touch')return;
   e.preventDefault();cv.setPointerCapture(e.pointerId);curId=e.pointerId;cur=null;
   if(erasing){rubbed=false;const p=pt(e);onStart&&onStart();wipe(p,p);return}
-  rub=null;onStart&&onStart();style();cur=[pt(e)];cur.touch=e.pointerType==='touch';
+  rub=null;onStart&&onStart();style();cur=[pt(e)];cur.touch=e.pointerType==='touch';cur.ptr=e.pointerType;
   let i=slots.findIndex(s=>!s);if(i<0)i=slots.length;slots[i]=cur;hist.push({i,add:1});seg(cur[0],cur[0]);trails&&trail(e,true)});
  cv.addEventListener('pointermove',e=>{if(e.pointerId!==curId)return;
   if(rub){e.preventDefault();wipe(rub,pt(e));return}
@@ -225,6 +225,7 @@ function pad(cv,box,lw,onStart,onEnd,inkFx,trails){
  const ro=new ResizeObserver(fit);ro.observe(cv);
  return{get strokes(){return live()},set strokes(v){slots=v;hist=[];redraw()},
   clear(){slots=[];hist=[];cur=rub=null;setErase(false);redraw()},
+  get px(){const r=cv.getBoundingClientRect();return r.width/box().w||2.7},
   undo(){const h=hist.pop();if(!h)return;slots[h.i]=h.add?null:h.s;while(slots.length&&!slots[slots.length-1])slots.pop();redraw()},redraw,fit};
 }
 
@@ -243,49 +244,37 @@ function geo(c){
  return cache[c]={strokes,pts:all,starts:strokes.map(s=>s.start),len:strokes.reduce((a,s)=>a+s.len,0),x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};
 }
 const shiftD=(d,dx,dy,k=1)=>d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g,(m,x,y)=>`${+(x*k+dx).toFixed(2)} ${+(y*k+dy).toFixed(2)}`);
-const moved=(g,dx,dy)=>({pts:g.pts.map(p=>[p[0]+dx,p[1]+dy]),starts:g.starts.map(p=>[p[0]+dx,p[1]+dy]),len:g.len,n:g.strokes.length,x0:g.x0+dx,x1:g.x1+dx,y0:g.y0+dy,y1:g.y1+dy});
+const moved=(g,dx,dy)=>({pts:g.pts.map(p=>[p[0]+dx,p[1]+dy]),starts:g.starts.map(p=>[p[0]+dx,p[1]+dy]),strokes:g.strokes.map(s=>({len:s.len,pts:s.pts.map(p=>[p[0]+dx,p[1]+dy])})),len:g.len,n:g.strokes.length,x0:g.x0+dx,x1:g.x1+dx,y0:g.y0+dy,y1:g.y1+dy});
 
-/* ---------- rating ----------
-   tol: how far ink may stray from the letter's centre line (letter units; the grey track is 10 wide).
-   Stars need BOTH coverage (the letter's path was drawn) and accuracy (the ink stayed on the letter),
-   so scribbling over everything or drawing a different shape no longer scores. */
-const RATING={
- gentle:{tol:10,three:[.78,.72],two:[.6,.55],one:[.35,.35],order:false,ink:2.4},
- normal:{tol:6.5,three:[.9,.88],two:[.75,.75],one:[.5,.55],order:true,ink:1.6},
- strict:{tol:5,three:[.94,.93],two:[.82,.82],one:[.6,.65],order:true,ink:1.4}};
-function grade(us,g,align){
- const R=RATING[S.rating]||RATING.normal,tol=R.tol;
- let U=us.map(s=>s.map(p=>[p[0],p[1]]));
- if(align&&U.length){/* copied (untraced) letters: compare shape, not exact position or size */
-  const f=U.flat(),xs=f.map(p=>p[0]),ys=f.map(p=>p[1]),ux=(Math.min(...xs)+Math.max(...xs))/2,uy=(Math.min(...ys)+Math.max(...ys))/2,uh=Math.max(...ys)-Math.min(...ys);
-  const gx=(g.x0+g.x1)/2,gy=(g.y0+g.y1)/2,gh=g.y1-g.y0,k=uh>6?Math.min(1.6,Math.max(.6,gh/uh)):1;
-  U=U.map(s=>s.map(p=>[gx+(p[0]-ux)*k,gy+(p[1]-uy)*k]))}
- /* rate the line the pen drew, not only the points it reported: a quick stroke sends points far apart, and on small
-    letters the gaps between them made a neat letter look half missed. Fill in a point every unit, as the ink is drawn. */
- U=U.map(s=>{const o=[s[0]];for(let i=1;i<s.length;i++){const a=s[i-1],b=s[i],k=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1]));for(let j=1;j<=k;j++)o.push([a[0]+(b[0]-a[0])*j/k,a[1]+(b[1]-a[1])*j/k])}return o});
- const f=U.flat();
- if(!f.length)return{n:0,missed:g.pts,outside:[],cov:0,acc:0,countOk:false,ord:0};
- const near=(p,arr)=>{for(const q of arr)if(Math.abs(p[0]-q[0])<tol&&Math.abs(p[1]-q[1])<tol&&Math.hypot(p[0]-q[0],p[1]-q[1])<tol)return true;return false};
- const missed=g.pts.filter(q=>!near(q,f)),cov=1-missed.length/g.pts.length;
- const outIdx=[];f.forEach((p,i)=>{if(!near(p,g.pts))outIdx.push(i)});const acc=1-outIdx.length/f.length;
- let ok=0;g.starts.forEach((st,i)=>{if(U[i]&&Math.hypot(U[i][0][0]-st[0],U[i][0][1]-st[1])<tol*2)ok++});
- const ord=ok/g.starts.length,countOk=U.length===g.starts.length;
- /* ink length is measured in steps of at least 2 units: a slow Apple Pencil sends hundreds of points with tiny
-    sideways wobble, and adding up every wobble made a neat letter look like a scribble (capped at 1 star).
-    Real scribbling goes back and forth much further than 2 units, so it still counts. */
- let ink=0;U.forEach(s=>{let l=s[0];for(let i=1;i<s.length;i++){const d=Math.hypot(s[i][0]-l[0],s[i][1]-l[1]);if(d>=2||i===s.length-1){ink+=d;l=s[i]}}});const ratio=ink/Math.max(g.len,1);
- const pass=t=>cov>=t[0]&&acc>=t[1];
- /* a perfect score always needs exactly the letter's number of strokes; gentle only waives the start points */
- let n=pass(R.three)&&countOk&&(!R.order||ord===1)&&ratio<R.ink?3:pass(R.two)&&ratio<R.ink+.3?2:pass(R.one)?1:0;
- return{n,cov,acc,ord,countOk,ratio,missed,outside:align?[]:outIdx.map(i=>f[i])};
-}
-const tipFor=(r,c)=>{
- if(r.n===3)return '';
- if(r.acc<.75)return t('tipInside');
- if(r.cov<.75)return t('tipMissing');
- if(!r.countOk)return t('tipLines',c,strokesOf(c).length);
- if(r.ord<1)return t('tipOrder');
- return t('tipNeater')};
+/* ---------- rating: js/rating.js (window.RATE), shared with the simulator in tests/ ----------
+   px: how big the letter is on screen (CSS pixels per letter unit), so a finger on a small letter is judged as fairly
+   as a pencil on a big one */
+const grade=(us,g,align,px)=>Object.assign(RATE.grade(us,g,{rating:S.rating,align,px}),{rating:S.rating});
+/* the one thing to work on next: the rule furthest from done, in the order a child can fix them */
+const RULES=['stay','cover','lines','start','way'];
+const ruleV=(r,k)=>(r.checks.find(x=>x.k===k)||{v:2}).v;
+function nextRule(r){if(r.n===3)return null;
+ const s=ruleV(r,'stay'),c=ruleV(r,'cover');if(s<2&&c<2)return r.acc<=r.cov?'stay':'cover';
+ return RULES.find(k=>ruleV(r,k)<2)||null}
+const tipFor=(r,c)=>{const k=nextRule(r);
+ return k==='stay'?t('tipInside'):k==='cover'?t('tipMissing'):k==='lines'?t('tipLines',c,strokesOf(c).length):k==='start'?t('tipOrder'):k==='way'?t('tipWay'):r.n===3?'':t('tipNeater')};
+
+/* ---------- the checklist beside the board: what 3 stars need at this rating level, as icons (not every child
+   reads), ticked off after a check. Tapping one says it out loud. want: the letter's number of lines (null on a
+   challenge page, where every letter has its own) ---------- */
+const RULEIC={cover:'r-cover',stay:'r-stay',lines:'r-lines',start:'r-start',way:'r-way'};
+const ruleText=(k,want)=>k==='cover'?t('ruleCover'):k==='stay'?t('ruleStay'):k==='lines'?(want?t('ruleLines',want):t('ruleLinesAny')):k==='start'?t('ruleStart'):t('ruleWay');
+const ruleState=v=>v===2?t('ruleOk'):v===1?t('ruleAlmost'):v===0?t('ruleNo'):'';
+function renderRules(el,checks,want,got,hot){
+ const list=checks||RATE.rules(S.rating);
+ el.innerHTML=`<span class="rh"><span class="s3" aria-hidden="true">${'<svg class="ic"><use href="#i-star"/></svg>'.repeat(3)}</span><span class="lbl">${esc(t('rulesHead'))}</span></span>`
+  +list.map(r=>{const txt=ruleText(r.k,want)+(r.k==='lines'&&r.v===0&&want&&got?'.'+t('ruleLinesGot',want,got):''),st=ruleState(r.v);
+   return`<button class="rule${r.k===hot?' hot':''}" data-k="${r.k}"${r.v!=null?` data-v="${r.v}"`:''} aria-label="${esc(txt+(st?' '+st:''))}" data-say="${esc(txt+(st?'. '+st:''))}"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#${RULEIC[r.k]}"/></svg>${r.k==='lines'&&want?`<b class="rn" aria-hidden="true">${want}</b>`:''}<i class="mk" aria-hidden="true"></i></span><span class="lbl">${esc(txt)}</span></button>`}).join('')}
+/* the board's list: blank (what is needed) until a check, then ticked */
+let boardRes=null;
+const showRules=r=>{boardRes=r||null;renderRules($('#rules'),r?r.checks:null,strokesOf(cur).length,r?r.lines:0,r?nextRule(r):null)};
+$$('.rules').forEach(el=>el.addEventListener('click',e=>{const b=e.target.closest('.rule');if(!b)return;sfx.tap();say(b.dataset.say);
+ b.classList.remove('wig');void b.offsetWidth;b.classList.add('wig')}));
 
 /* ---------- Kids: practise one character ---------- */
 const ghost=$('#ghost'),ghostLine=$('#ghostLine'),anim=$('#anim'),marks=$('#marks'),miss=$('#miss'),fbText=$('#fbText'),board=$('#board'),buddy=$('#buddy');
@@ -304,8 +293,8 @@ function hideAfter(){after.hidden=true;after.classList.remove('nudge')}
 /* auto-check: once the child pauses after drawing enough of the letter, check it without pressing the star */
 let autoT=0;const cancelAuto=()=>{clearTimeout(autoT);autoT=0;$$('.btn.check').forEach(b=>b.classList.remove('soon'))};
 const armAuto=(btn,ms,ready,run)=>{cancelAuto();if(S.auto!=='on'||!ready())return;btn.classList.add('soon');autoT=setTimeout(()=>{cancelAuto();run()},ms)};
-const kp=pad($('#ink'),()=>BOX,4,()=>{cancelAuto();stopAnim();miss.innerHTML='';clearStars();hideAfter();$('#check').classList.remove('nudge')},
- ()=>armAuto($('#check'),900,()=>{const s=kp.strokes,g=geo(cur);return s.length>=g.strokes.length||grade(s,moved(g,0,0),false).cov>=.92},check),()=>penFx,true);
+const kp=pad($('#ink'),()=>BOX,4,()=>{cancelAuto();stopAnim();miss.innerHTML='';clearStars();hideAfter();$('#check').classList.remove('nudge');if(boardRes)showRules()},
+ ()=>armAuto($('#check'),900,()=>{const s=kp.strokes,g=geo(cur);return s.length>=g.strokes.length||grade(s,moved(g,0,0),false,kp.px).cov>=.92},check),()=>penFx,true);
 const ease=p=>p<.5?2*p*p:1-((-2*p+2)**2)/2;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
@@ -343,7 +332,7 @@ function play(){
  raf=requestAnimationFrame(step);
 }
 function choose(c,speak){
- cancelAuto();cur=c;kp.clear();build();renderKeys();clearStars();hideAfter();
+ cancelAuto();cur=c;kp.clear();build();renderKeys();clearStars();hideAfter();showRules();
  say0(()=>t('watch',c));
  board.classList.remove('pop');void board.offsetWidth;board.classList.add('pop');
  if(speak)sayChar(c);
@@ -358,7 +347,7 @@ const praise=(n,i)=>{const a=t('praise')[n];return a[i%a.length]};
 function check(){
  cancelAuto();const s=kp.strokes;miss.innerHTML='';clearStars();
  if(!s.length){const c=cur;say0(()=>t('writeFirst',c));react('hmm');sfx.soft();return}
- const r=grade(s,moved(geo(cur),0,0),false),n=r.n;
+ const r=grade(s,moved(geo(cur),0,0),false,kp.px),n=r.n;showRules(r);
  miss.innerHTML=r.missed.filter((_,i)=>i%2===0).map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="1.1"/>`).join('')
   +r.outside.filter((_,i)=>i%3===0).map(p=>`<circle class="out" cx="${p[0]}" cy="${p[1]}" r="1.3"/>`).join('');
  $$('#stars svg').forEach((el,i)=>{if(i<n){el.style.animationDelay=i*.18+'s';el.classList.add('on')}});
@@ -375,10 +364,10 @@ function check(){
 }
 $('#keys').addEventListener('click',e=>{const b=e.target.closest('.key');if(b){sfx.tap();choose(b.dataset.c,true)}});
 $$('#setSeg button').forEach(b=>b.onclick=()=>{sfx.tap();set=b.dataset.s;$$('#setSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));choose(Object.keys(SETS[set])[0],true)});
-$('#play').onclick=()=>{$('#play').classList.remove('nudge');kp.clear();clearStars();hideAfter();play()};
+$('#play').onclick=()=>{$('#play').classList.remove('nudge');kp.clear();clearStars();hideAfter();showRules();play()};
 $('#tgl').onclick=()=>{guideOn=!guideOn;$('#tgl').setAttribute('aria-pressed',guideOn);for(const g of[ghost,ghostLine,marks])g.classList.toggle('off',!guideOn)};
-$('#undo').onclick=()=>{cancelAuto();kp.undo();miss.innerHTML='';hideAfter()};
-$('#clear').onclick=()=>{cancelAuto();kp.clear();miss.innerHTML='';clearStars();hideAfter()};
+$('#undo').onclick=()=>{cancelAuto();kp.undo();miss.innerHTML='';hideAfter();showRules()};
+$('#clear').onclick=()=>{cancelAuto();kp.clear();miss.innerHTML='';clearStars();hideAfter();showRules()};
 $('#nextChar').onclick=()=>{sfx.tap();choose(nextOf(cur),true)};
 $('#check').onclick=check;
 $$('.face').forEach(b=>b.onclick=()=>{S.kid=b.dataset.kid;saveS();sfx.win(1);show()});
@@ -443,8 +432,8 @@ const GAP=16,WORD=48,PIC=86,MARGIN=22,REPEAT=8;
 let bk=null;/* current challenge: {ch, rows, pages, page, W, results, inks} */
 const page=$('#page'),pageSvg=$('#pageSvg');
 let bkFn=()=>'';const bkSay=f=>{bkFn=f;$('#bkFb').textContent=f()};
-const bp=pad($('#ink3'),()=>bk?{x:0,y:0,w:bk.W,h:bk.H}:{x:0,y:0,w:100,h:100},4,()=>{cancelAuto();$('#bkMiss')&&($('#bkMiss').innerHTML='')},
- ()=>bk&&!bk.checked&&armAuto($('#bkCheck'),1500,()=>{const gs=groupInk();return bk.cells.every((c,i)=>gs[i].length>=c.g.n||grade(gs[i],c.g,c.mode!=='trace').cov>=.92)},checkPage),()=>penFx,true);
+const bp=pad($('#ink3'),()=>bk?{x:0,y:0,w:bk.W,h:bk.H}:{x:0,y:0,w:100,h:100},4,()=>{cancelAuto();$('#bkMiss')&&($('#bkMiss').innerHTML='');if(bk&&bk.ruled)pageRules()},
+ ()=>bk&&!bk.checked&&armAuto($('#bkCheck'),1500,()=>{const gs=groupInk();return bk.cells.every((c,i)=>gs[i].length>=c.g.n||grade(gs[i],c.g,c.mode!=='trace',bp.px).cov>=.92)},checkPage),()=>penFx,true);
 /* hand each stroke to the nearest letter cell on its row */
 function groupInk(){
  const groups=bk.cells.map(()=>[]);
@@ -517,19 +506,23 @@ function renderPage(){
  pageSvg.innerHTML=svg+'<g id="bkMiss"></g><g id="bkStars"></g>';
  $('#pgDots').innerHTML=bk.pages.map((_,i)=>`<i class="${i<bk.page?'done':i===bk.page?'on':''}"></i>`).join('');
  $('#bkNext').hidden=true;$('#bkCheck').hidden=false;{const p=bk.page+1,n=bk.pages.length;bkSay(()=>n>1?t('pageOf',p,n):'')}
- bk.checked=false;bp.clear();bp.fit();
+ bk.checked=false;bp.clear();bp.fit();pageRules();
 }
+/* the page's list: a rule is done when every letter on the page did it */
+function pageRules(rs){if(bk){bk.ruled=!!rs;bk.rs=rs}
+ const checks=rs&&rs.length?rs[0].checks.map(({k})=>({k,v:Math.min(...rs.map(r=>ruleV(r,k)))})):null;
+ renderRules($('#bkRules'),checks,null,0,checks?(RULES.find(k=>checks.some(x=>x.k===k&&x.v<2))||null):null)}
 function checkPage(){
  cancelAuto();
  if(!bp.strokes.length){bkSay(()=>t('writeLines'));sfx.soft();return}
  if(bk.done)return;/* the last page is already finishing */
  const groups=groupInk();bk.checked=true;
- let got=0,ms='',st='';
- bk.cells.forEach((c,i)=>{const r=grade(groups[i],c.g,c.mode!=='trace');got+=r.n;
+ let got=0,ms='',st='';const rs=[];
+ bk.cells.forEach((c,i)=>{const r=grade(groups[i],c.g,c.mode!=='trace',bp.px);got+=r.n;rs.push(r);
   if(c.mode==='trace'||!groups[i].length)ms+=r.missed.filter((_,j)=>j%3===0).map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="1.8"/>`).join('');
   ms+=r.outside.filter((_,j)=>j%4===0).map(p=>`<circle class="out" cx="${p[0]}" cy="${p[1]}" r="2"/>`).join('');
   st+=`<text class="cst s${r.n}" x="${(c.g.x0+c.g.x1)/2}" y="${c.y0+(c.mode==='free'?50:0)+9}">${'★'.repeat(r.n)+'☆'.repeat(3-r.n)}</text>`});
- $('#bkMiss').innerHTML=ms;$('#bkStars').innerHTML=st;
+ $('#bkMiss').innerHTML=ms;$('#bkStars').innerHTML=st;pageRules(rs);
  const max=bk.cells.length*3,ratio=got/max;bk.results[bk.page]={got,max};if(got)practised();
  const n=ratio>=.85?3:ratio>=.6?2:ratio>=.35?1:0,pi=Math.floor(Math.random()*4),msg=praise(n,pi);
  bkSay(()=>t('pageStars',praise(n,pi),got,max));
@@ -557,8 +550,8 @@ function syncSize(){if(!ZOOM[S.size])S.size='m';root.dataset.size=S.size;$$('.sz
 $$('.sz').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.z===S.size)return;S.size=b.dataset.z;saveS();sfx.tap();syncSize();if(bk&&document.body.dataset.view==='challenges')startChallenge(bk.ch.id)}));
 syncSize();
 $('#bkBack').onclick=()=>{cancelAuto();bk=null;$('#book').hidden=true;$('#chList').hidden=false;renderCards()};
-$('#bkUndo').onclick=()=>{cancelAuto();if(bk)bk.checked=false;bp.undo();$('#bkMiss').innerHTML='';$('#bkStars').innerHTML=''};
-$('#bkClear').onclick=()=>{cancelAuto();if(bk)bk.checked=false;bp.clear();$('#bkMiss').innerHTML='';$('#bkStars').innerHTML=''};
+$('#bkUndo').onclick=()=>{cancelAuto();if(bk)bk.checked=false;bp.undo();$('#bkMiss').innerHTML='';$('#bkStars').innerHTML='';pageRules()};
+$('#bkClear').onclick=()=>{cancelAuto();if(bk)bk.checked=false;bp.clear();$('#bkMiss').innerHTML='';$('#bkStars').innerHTML='';pageRules()};
 $('#bkCheck').onclick=checkPage;
 $('#bkNext').onclick=()=>{$('#bkNext').classList.remove('nudge');bk.page++;renderPage();sfx.tap()};
 $('#medAgain').onclick=()=>{const id=bk&&bk.ch.id;closeSheet($('#medalSheet'));id&&startChallenge(id)};
@@ -829,6 +822,8 @@ function apply(){applyLang();root.dataset.labels=S.labels;const v=document.body.
  const kidView=(v==='kids'||v==='challenges'||v==='treasure')&&S.kid;
  if(kidView)root.dataset.kid=S.kid;else delete root.dataset.kid;
  applyRewards(kidView);
+ /* language or rating may have changed: results from another rating are shown blank again */
+ const same=r=>r&&r.rating===S.rating?r:null;showRules(same(boardRes));if(bk)pageRules(bk.rs&&bk.rs.length&&bk.rs[0].rating===S.rating?bk.rs:null);
  if(set==='bonus'&&!bonusOpen()){set='upper';$$('#setSeg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.s===set));if(kidsReady)choose('A',false);else cur='A'}
  if(v==='grown-ups')root.dataset.mocha='';else delete root.dataset.mocha;
  const m=$('meta[name=theme-color]');m&&m.setAttribute('content',v==='grown-ups'?'#11111b':{girl:'#d9468a',boy:'#1769d1'}[root.dataset.kid]||'#1f3a93');

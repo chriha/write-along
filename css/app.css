@@ -231,11 +231,48 @@ canvas{touch-action:none;color:var(--pen)}
 .lv.sz button{min-width:48px;padding:0 8px;justify-content:center}.sz b{font:600 16px/1 Fredoka,sans-serif}.sz button+button b{font-size:22px}.sz button+button+button b{font-size:30px}
 /* Normal letters: a board about the size of a hand, so the letter is nearer the size kids write on paper; Big is the full-height board */
 :root[data-size=m] .board{width:min(100%,340px)}
+/* the checklist of what 3 stars need sits beside the board, as a column of icon tiles (with words when buttons show words) */
+.boardRow{--rw:64px;display:flex;justify-content:center;align-items:center;gap:10px;width:100%}
+:root:not([data-labels=icons]) .boardRow{--rw:156px}
+:root .boardRow .board{width:min(100% - var(--rw) - 10px,calc(100svh - 260px));min-width:0}
+:root[data-size=m] .boardRow .board{width:min(100% - var(--rw) - 10px,340px)}
+.rules{display:flex;flex-direction:column;gap:8px;width:var(--rw);flex:none}
+.rules .rh{display:flex;flex-direction:column;align-items:center;gap:2px;font:600 14px/1.1 Fredoka,sans-serif;color:var(--soft);text-align:center}
+.rules .s3{display:flex}.rules .s3 .ic{width:17px;height:17px;color:var(--sun);filter:drop-shadow(0 1px 0 rgba(0,0,0,.15))}
+.rule{position:relative;display:flex;align-items:center;gap:8px;min-height:54px;padding:6px 8px;border:3px solid var(--line);border-radius:16px;background:var(--key);color:var(--ink);font:500 14px/1.15 Fredoka,sans-serif;text-align:left;cursor:pointer;transition:border-color .2s,background-color .2s}
+[data-labels=icons] .rule{justify-content:center;padding:6px 0}
+.rule:active{transform:scale(.94)}
+.rule .ri{position:relative;width:34px;height:34px;flex:none;display:grid;place-items:center}
+.rule .ri .ic{width:32px;height:32px}
+.rule .rn{position:absolute;right:-7px;top:-7px;min-width:19px;height:19px;padding:0 4px;box-sizing:border-box;border-radius:10px;background:var(--band);color:#fff;font:700 13px/19px Fredoka,sans-serif;text-align:center}
+.rule .mk{position:absolute;right:-10px;bottom:-9px;width:21px;height:21px;border-radius:50%;display:none;place-items:center;color:#fff;font:700 13px/1 Andika,sans-serif;font-style:normal;box-shadow:0 0 0 2px var(--key)}
+.rule[data-v] .mk{display:grid}
+:root:not([data-labels=icons]) .rule .mk{right:auto;left:-10px}
+.rule[data-v="2"]{border-color:#1f9d63;background:color-mix(in srgb,#1f9d63 12%,var(--key))}.rule[data-v="2"] .mk{background:#1f9d63}.rule[data-v="2"] .mk::after{content:"✓"}
+.rule[data-v="1"]{border-color:#f0a020}.rule[data-v="1"] .mk{background:#f0a020}.rule[data-v="1"] .mk::after{content:"!"}
+.rule[data-v="0"]{border-color:#e5484d}.rule[data-v="0"] .mk{background:#e5484d}.rule[data-v="0"] .mk::after{content:"✕"}
+.rule.hot{animation:nudge 1s ease-in-out 3}
+.rule.wig{animation:nudge .5s ease-in-out}
+/* on a phone the list goes under the board, as a row of icons (tap one to hear it) */
+@media(max-width:560px){
+ .boardRow{flex-direction:column}
+ :root .boardRow .board,:root[data-size=m] .boardRow .board{width:min(100%,calc(100svh - 260px));min-width:min(100%,300px)}
+ :root[data-size=m] .boardRow .board{width:min(100%,340px)}
+ .rules{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;width:auto}
+ .rules .rh .lbl,.rule .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .rules{gap:6px}.rules .s3 .ic{width:13px;height:13px}
+ .rule{width:48px;min-height:48px;justify-content:center;padding:4px 0;border-width:2px;border-radius:14px}
+ .rule .ri,.rule .ri .ic{width:28px;height:28px}
+}
+/* on a challenge page the list sits under the page */
+.rules.wide{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;width:auto;margin:12px auto 0}
+.rules.wide .rule{max-width:220px}
 /* Giant letters on a wide screen: buttons and stars move beside the board, so the board can use almost the full height */
 @media(min-width:861px){
  :root[data-size=xl] .kids{grid-template-columns:auto minmax(220px,1fr)}
  :root[data-size=xl] .stage{display:grid;grid-template-columns:auto 170px;grid-template-rows:auto 1fr;align-items:start;gap:14px}
- :root[data-size=xl] .board{grid-row:1/3;width:min(calc(100svh - 112px),calc(min(100vw,1240px) - 8vw - 432px))}
+ :root[data-size=xl] .boardRow{grid-row:1/3}
+ :root[data-size=xl] .boardRow .board{width:min(calc(100svh - 112px),calc(min(100vw,1240px) - 8vw - 442px - var(--rw)))}
  :root[data-size=xl] .bar{flex-direction:column;flex-wrap:nowrap;align-items:center}
  :root[data-size=xl]:not([data-labels=icons]) .bar{align-items:stretch}
  :root[data-size=xl] .fb{min-height:0}
